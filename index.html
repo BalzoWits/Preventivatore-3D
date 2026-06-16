@@ -986,7 +986,7 @@
     <div class="card-body">
       <div class="form-grid three">
         <div class="form-group">
-          <label>Ore di lavorazione laser</label>
+          <label>Tempo lavorazione laser <span style="font-size:10px;color:var(--accent2);font-weight:700">TOTALE</span></label>
           <div class="time-inputs">
             <div class="sub">
               <input type="number" id="l_laser_h" value="0" min="0" max="999" oninput="calcLaser()">
@@ -997,14 +997,14 @@
               <span>min</span>
             </div>
           </div>
-          <div class="info">Tempo effettivo di incisione/taglio</div>
+          <div class="info">Tempo totale macchina per tutti i pezzi</div>
         </div>
         <div class="form-group">
           <label>N° pezzi totali</label>
           <input type="number" id="l_pieces" value="1" min="1" oninput="calcLaser()">
         </div>
         <div class="form-group">
-          <label>Ore di finitura/assemblaggio</label>
+          <label>Finitura/assemblaggio <span style="font-size:10px;color:var(--accent2);font-weight:700">TOTALE</span></label>
           <div class="time-inputs">
             <div class="sub">
               <input type="number" id="l_finish_h" value="0" min="0" max="999" oninput="calcLaser()">
@@ -1015,6 +1015,7 @@
               <span>min</span>
             </div>
           </div>
+          <div class="info">Tempo totale pulizia, assemblaggio ecc.</div>
         </div>
       </div>
     </div>
@@ -2007,7 +2008,7 @@ async function downloadDetailJpg() {
   showToast('Generazione immagine...');
   try {
     const canvas = await html2canvas(wrap, { backgroundColor:'#1a1a1a', scale:2, useCORS:true, logging:false });
-    const proj = document.getElementById(quote_name)?.value||'preventivo';
+    const proj = document.getElementById('quote_name')?.value||'preventivo';
     const a = document.createElement('a');
     a.download = `dettaglio_${proj.replace(/\s+/g,'_')}.jpg`;
     a.href = canvas.toDataURL('image/jpeg', 0.95);
@@ -2405,8 +2406,9 @@ async function saveQuote() {
     setSyncStatus(`☁️ Sincronizzato ${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}`, 'var(--green)');
     showToast('Salvato ✓');
   } catch(e) {
+    console.error('JSONBin write error:', e);
     setSyncStatus('⚠️ Errore cloud: ' + e.message, 'var(--red)');
-    showToast('Errore cloud — salvato solo in locale');
+    showToast('⚠️ Errore salvataggio: ' + e.message);
   }
 }
 
