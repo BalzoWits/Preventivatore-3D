@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="it" class="locked">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -537,6 +537,32 @@
   }
   .qi-btn:hover { border-color: var(--accent); color: var(--accent); }
   .qi-btn.del:hover { border-color: var(--red); color: var(--red); }
+  .qi-actions { flex-wrap: wrap; }
+  .sidebar-group {
+    font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--text-muted); margin: 16px 4px 8px;
+  }
+  .user-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    margin-top: 10px; font-size: 12px; color: var(--text-muted);
+  }
+  .user-row span, .share-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .share-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+  .share-row span { flex: 1; }
+  .share-row select { width: auto; padding: 6px 8px; font-size: 12px; }
+
+  /* ACCESSO */
+  #login_screen { display: none; }
+  .locked body > *:not(#login_screen) { display: none !important; }
+  .locked #login_screen {
+    display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 20px;
+  }
+  .login-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 32px 24px; width: 100%; max-width: 360px; text-align: center;
+  }
+  .login-box h1 { color: var(--accent); font-size: 24px; }
+  .login-box p { color: var(--text-muted); margin: 14px 0 20px; }
   .sidebar-empty { color: var(--text-muted); font-size: 13px; text-align: center; padding: 30px 10px; }
   .history-btn {
     background: var(--surface2); border: 1px solid var(--border); color: var(--text-muted);
@@ -657,10 +683,19 @@
 </head>
 <body>
 
+<!-- ACCESSO -->
+<div id="login_screen">
+  <div class="login-box">
+    <h1>🖨 TOYS</h1>
+    <p id="login_msg">Caricamento…</p>
+    <button class="btn" id="login_btn" style="display:none" onclick="login()">Accedi con Google</button>
+  </div>
+</div>
+
 <header>
   <h1>🖨 TOYS</h1>
   <div class="header-name-wrap">
-    <input type="text" id="quote_name" placeholder="Nome preventivo…" oninput="onQuoteNameInput()">
+    <input type="text" id="quote_name" placeholder="Nome preventivo…">
   </div>
   <div class="mode-tabs">
     <button class="tab-btn active" onclick="setMode('print')">🖨 Stampa 3D</button>
@@ -1249,7 +1284,7 @@
   <div class="sidebar-footer">
     <button class="btn" style="width:100%" onclick="saveQuote()">💾 Salva preventivo corrente</button>
     <button class="btn secondary" style="width:100%;margin-top:8px" onclick="newQuote()">＋ Nuovo preventivo</button>
-    <button class="btn secondary" style="width:100%;margin-top:8px" onclick="loadFromJb(true)">🔄 Sincronizza dal cloud</button>
+    <button class="btn secondary" id="migrate_btn" style="width:100%;margin-top:8px;display:none" onclick="migrateLegacy()">♻️ Recupera i vecchi preventivi</button>
     <div style="display:flex;gap:8px;margin-top:8px">
       <button class="btn secondary" style="flex:1;font-size:12px" onclick="exportJson()">⬇ Esporta JSON</button>
       <label class="btn secondary" style="flex:1;font-size:12px;text-align:center;cursor:pointer;margin:0">
@@ -1257,12 +1292,37 @@
         <input type="file" accept=".json" onchange="importJson(event)" style="display:none">
       </label>
     </div>
-    <div id="gh_sync_status" style="font-size:11px;color:var(--text-muted);text-align:center;margin-top:8px"></div>
+    <div id="sync_status" style="font-size:11px;color:var(--text-muted);text-align:center;margin-top:8px"></div>
+    <div class="user-row"><span id="user_email"></span><button class="qi-btn" onclick="logout()">Esci</button></div>
   </div>
 </div>
 
 <!-- FAB Impostazioni -->
 <button class="fab" onclick="openSettings()" title="Impostazioni">⚙</button>
+
+<!-- SHARE MODAL -->
+<div class="modal-overlay" id="share_modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>👥 Condividi</h2>
+      <button class="close-btn" onclick="closeShare()">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="share_title" style="font-weight:700"></div>
+      <div class="form-group">
+        <label for="share_email">Email dell'account Google</label>
+        <input type="text" inputmode="email" autocapitalize="off" id="share_email" placeholder="nome@gmail.com" onkeydown="if(event.key==='Enter')addShare()">
+      </div>
+      <select id="share_perm" aria-label="Permesso">
+        <option value="view">Può vedere</option>
+        <option value="edit">Può modificare</option>
+      </select>
+      <button class="btn" onclick="addShare()">Condividi</button>
+      <div class="info">Troverà il preventivo in "Condivisi con me" dopo l'accesso. Non riceve un'email: avvisalo tu.</div>
+      <div id="share_list"></div>
+    </div>
+  </div>
+</div>
 
 <!-- SETTINGS MODAL -->
 <div class="modal-overlay" id="settings_modal">
@@ -1353,13 +1413,6 @@
         <button class="btn" onclick="saveSettings()">💾 Salva impostazioni</button>
         <button class="btn secondary" onclick="resetSettings()">🔄 Default</button>
       </div>
-
-      <div class="settings-section-title" style="margin-top:10px">☁️ Sincronizzazione Cloud</div>
-      <div class="info" style="margin-bottom:8px">I preventivi vengono sincronizzati automaticamente su cloud — accessibili da qualsiasi dispositivo con il link.</div>
-      <div class="btn-row">
-        <button class="btn secondary" onclick="testJbConnection()">🔌 Testa connessione</button>
-      </div>
-      <div id="jb_status" style="font-size:12px;margin-top:6px;color:var(--text-muted)"></div>
     </div>
   </div>
 </div>
@@ -1375,20 +1428,25 @@ const DEFAULTS = {
   s_laser_cost: 1200, s_laser_life: 8000, s_laser_consumable: 0.05
 };
 
-function loadSettings() {
-  const saved = JSON.parse(localStorage.getItem('toys_settings') || '{}');
+function applySettings(values) {
   Object.entries(DEFAULTS).forEach(([k, def]) => {
     const el = document.getElementById(k);
-    if (el) el.value = saved[k] !== undefined ? saved[k] : def;
+    if (el) el.value = values?.[k] !== undefined ? values[k] : def;
   });
 }
-function saveSettings() {
+function loadSettings() {
+  applySettings(JSON.parse(localStorage.getItem('toys_settings') || '{}'));
+}
+function readSettings() {
   const settings = {};
   Object.keys(DEFAULTS).forEach(k => {
     const el = document.getElementById(k);
     if (el) settings[k] = parseFloat(el.value) || 0;
   });
-  localStorage.setItem('toys_settings', JSON.stringify(settings));
+  return settings;
+}
+function saveSettings() {
+  localStorage.setItem('toys_settings', JSON.stringify(readSettings()));
   closeSettings();
   calcPrint(); calcLaser();
   showToast('Impostazioni salvate ✓');
@@ -1399,7 +1457,11 @@ function resetSettings() {
   showToast('Impostazioni ripristinate');
 }
 function getSetting(k) { return parseFloat(document.getElementById(k)?.value) || 0; }
-function openSettings() { document.getElementById('settings_modal').classList.add('open'); }
+function openSettings() {
+  // Con un preventivo altrui aperto le tariffe sono quelle del proprietario
+  if (isSharedOpen()) { showToast('Preventivo condiviso: usa le tariffe del proprietario'); return; }
+  document.getElementById('settings_modal').classList.add('open');
+}
 function closeSettings() { document.getElementById('settings_modal').classList.remove('open'); }
 
 // ——— MODE ———
@@ -1954,7 +2016,7 @@ function showDetailTable(mode) {
 
   wrap.innerHTML = `
     <div style="margin-bottom:14px">
-      <div style="font-size:17px;font-weight:800">${proj}</div>
+      <div style="font-size:17px;font-weight:800">${esc(proj)}</div>
       <div style="font-size:12px;color:var(--text-muted);margin-top:3px">${subtitle}</div>
     </div>
     <table class="dtable">
@@ -1985,7 +2047,7 @@ function buildLavDetail(prefix, laborH) {
       const parts = [];
       if (tH>0) parts.push(`${tH.toFixed(2)}h×€${laborH}/h`);
       if (mat>0) parts.push(`€${mat.toFixed(2)}/cad`);
-      out += `<tr><td>${name}<div class="dsub">${qty} volte · ${h}h ${m}min cad.</div></td><td>(${parts.join('+')}×${qty})</td><td>€ ${cost.toFixed(2)}</td></tr>`;
+      out += `<tr><td>${esc(name)}<div class="dsub">${qty} volte · ${h}h ${m}min cad.</div></td><td>(${parts.join('+')}×${qty})</td><td>€ ${cost.toFixed(2)}</td></tr>`;
     }
   });
   return out;
@@ -2050,10 +2112,10 @@ function addPerson(data) {
   div.innerHTML = `
     <div class="person-head">
       <div class="person-dot" style="background:${color}"></div>
-      <input class="ph-name" type="text" id="sp_name_${id}" value="${name}" placeholder="Nome operatore" oninput="calcSplit()">
+      <input class="ph-name" type="text" id="sp_name_${id}" value="${esc(name)}" placeholder="Nome operatore" oninput="calcSplit()">
       <div class="ph-pct">
         <label>Quota guadagno</label>
-        <input type="number" id="sp_pct_${id}" value="${pct}" min="0" max="100" placeholder="%" oninput="calcSplit()">
+        <input type="number" id="sp_pct_${id}" value="${esc(pct)}" min="0" max="100" placeholder="%" oninput="calcSplit()">
         <span class="sym">%</span>
       </div>
       <button class="remove-person" onclick="removePerson(${id})">✕</button>
@@ -2063,17 +2125,17 @@ function addPerson(data) {
       <div class="person-costs">
         <div class="form-group">
           <label>Costi Stampa 3D (€)</label>
-          <input type="number" id="sp_c3_${id}" value="${data?.c3||0}" min="0" step="0.01" oninput="calcSplit()">
+          <input type="number" id="sp_c3_${id}" value="${esc(data?.c3||0)}" min="0" step="0.01" oninput="calcSplit()">
           <div class="info">Filamento, energia, usura macchina</div>
         </div>
         <div class="form-group">
           <label>Costi Laser (€)</label>
-          <input type="number" id="sp_cl_${id}" value="${data?.cl||0}" min="0" step="0.01" oninput="calcSplit()">
+          <input type="number" id="sp_cl_${id}" value="${esc(data?.cl||0)}" min="0" step="0.01" oninput="calcSplit()">
           <div class="info">Materiale, energia, usura macchina</div>
         </div>
         <div class="form-group">
           <label>Altri costi (€)</label>
-          <input type="number" id="sp_co_${id}" value="${data?.co||0}" min="0" step="0.01" oninput="calcSplit()">
+          <input type="number" id="sp_co_${id}" value="${esc(data?.co||0)}" min="0" step="0.01" oninput="calcSplit()">
           <div class="info">Trasporti, attrezzatura, ecc.</div>
         </div>
       </div>
@@ -2187,7 +2249,7 @@ function calcSplit() {
         <div>
           <div class="sp-row-name">
             <div style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0"></div>
-            ${name} <span style="font-size:12px;color:var(--text-muted);font-weight:400">${pct}%</span>
+            ${esc(name)} <span style="font-size:12px;color:var(--text-muted);font-weight:400">${pct}%</span>
           </div>
           <div class="sp-row-detail">
             ${detailStr}<br>
@@ -2242,54 +2304,192 @@ async function downloadSplitJpg() {
   } catch(e) { showToast('Errore generazione immagine'); }
 }
 
-// ——— JSONBIN SYNC ———
-const JB_BASE   = 'https://api.jsonbin.io/v3';
-const JB_APIKEY = '$2a$10$jZHnp633kJPCs5xzmnOPFuIjmrJyb/0WV70bTsVE2Ccr.gGrVDchO';
-let   JB_BINID  = '6a2abe96f5f4af5e29df53e5';
+// ——— FIREBASE: ACCESSO GOOGLE + CLOUD ———
+// Incolla qui il blocco firebaseConfig del tuo progetto. Non è un segreto:
+// i dati sono protetti dalle regole in firestore.rules.
+const FIREBASE_CONFIG = {
+  apiKey: '',
+  authDomain: '',
+  projectId: '',
+  appId: ''
+};
+const FB_CDN = 'https://www.gstatic.com/firebasejs/12.19.0';
 
-function saveJbConfig() { showToast('Configurazione fissa nel codice ✓'); }
-function loadJbConfigToForm() {}
-function setJbStatus(msg, color) {
-  const el = document.getElementById('jb_status');
-  if (el) { el.textContent = msg; el.style.color = color || 'var(--text-muted)'; }
+let fb = null;            // moduli e istanze Firebase
+let currentUser = null;
+let myQuotes = [];        // preventivi di cui sono proprietario
+let sharedQuotes = [];    // preventivi condivisi con me
+let shareQuoteId = null;
+
+const myEmail = () => (currentUser?.email || '').toLowerCase();
+const quoteRef = id => fb.doc(fb.db, 'quotes', id);
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 }
 function setSyncStatus(msg, color) {
-  const el = document.getElementById('gh_sync_status');
+  const el = document.getElementById('sync_status');
   if (el) { el.textContent = msg; el.style.color = color || 'var(--text-muted)'; }
 }
-function getJbConfig() { return { apikey: JB_APIKEY, binid: JB_BINID }; }
+function setLoginStatus(msg, canLogin) {
+  document.getElementById('login_msg').textContent = msg;
+  document.getElementById('login_btn').style.display = canLogin ? '' : 'none';
+}
+function cloudError(e) {
+  console.error('Cloud error:', e);
+  if (e.code === 'permission-denied') return 'permesso negato';
+  if (e.code === 'unavailable') return 'cloud non raggiungibile';
+  return e.message;
+}
 
-async function testJbConnection() {
-  setJbStatus('Connessione in corso…', 'var(--text-muted)');
+async function initCloud() {
+  if (!FIREBASE_CONFIG.apiKey) { setLoginStatus('Accesso non ancora configurato.', false); return; }
   try {
-    const res = await fetch(`${JB_BASE}/b/${JB_BINID}/latest`, {
-      headers: { 'X-Master-Key': JB_APIKEY }
-    });
-    if (res.ok) setJbStatus('✅ Connessione riuscita!', 'var(--green)');
-    else setJbStatus(`❌ Errore ${res.status}`, 'var(--red)');
-  } catch(e) { setJbStatus('❌ Errore di rete: ' + e.message, 'var(--red)'); }
+    const [app, auth, store] = await Promise.all(
+      ['app', 'auth', 'firestore'].map(m => import(`${FB_CDN}/firebase-${m}.js`)));
+    const a = app.initializeApp(FIREBASE_CONFIG);
+    fb = { ...auth, ...store, auth: auth.getAuth(a), db: store.getFirestore(a) };
+  } catch(e) {
+    console.error(e);
+    setLoginStatus('Impossibile caricare il servizio di accesso. Controlla la connessione e ricarica la pagina.', false);
+    return;
+  }
+  fb.onAuthStateChanged(fb.auth, user => {
+    // Uscita o cambio account: si riparte da una pagina pulita
+    if (currentUser && user?.uid !== currentUser.uid) { location.reload(); return; }
+    if (!user) { setLoginStatus('Accedi con il tuo account Google per continuare.', true); return; }
+    if (currentUser) return;
+    currentUser = user;
+    document.getElementById('user_email').textContent = user.email;
+    document.documentElement.classList.remove('locked');
+    renderSidebar();
+    listenQuotes();
+  });
 }
 
-async function jbRead() {
-  const res = await fetch(`${JB_BASE}/b/${JB_BINID}/latest`, {
-    headers: { 'X-Master-Key': JB_APIKEY }
-  });
-  if (!res.ok) throw new Error(`Read error ${res.status}`);
-  const data = await res.json();
-  return data.record;
+async function login() {
+  try {
+    const provider = new fb.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    await fb.signInWithPopup(fb.auth, provider);
+  } catch(e) {
+    if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
+    console.error(e);
+    setLoginStatus(e.code === 'auth/popup-blocked'
+      ? 'Il browser ha bloccato la finestra di accesso: consenti i popup e riprova.'
+      : 'Accesso non riuscito: ' + e.message, true);
+  }
+}
+async function logout() {
+  if (!confirm('Uscire? Le modifiche non salvate andranno perse.')) return;
+  await fb.signOut(fb.auth);
 }
 
-async function jbWrite(content) {
-  const res = await fetch(`${JB_BASE}/b/${JB_BINID}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Master-Key': JB_APIKEY },
-    body: JSON.stringify(content)
-  });
-  if (!res.ok) { const e = await res.json(); throw new Error(e.message); }
+function listenQuotes() {
+  setSyncStatus('Sincronizzazione…');
+  const col = fb.collection(fb.db, 'quotes');
+  const listen = (q, assign) => fb.onSnapshot(q, snap => {
+    assign(snap.docs.map(fromDoc).sort((a, b) => b.savedAt - a.savedAt));
+    renderSidebar();
+    if (!snap.metadata.fromCache)
+      setSyncStatus(`☁️ Sincronizzato ${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}`, 'var(--green)');
+  }, e => setSyncStatus('⚠️ Errore cloud: ' + cloudError(e), 'var(--red)'));
+  listen(fb.query(col, fb.where('owner', '==', currentUser.uid)), qs => { myQuotes = qs; });
+  listen(fb.query(col, fb.where('members', 'array-contains', myEmail())),
+    qs => { sharedQuotes = qs.filter(q => q.owner !== currentUser.uid); });
+}
+
+function fromDoc(d) {
+  const x = d.data();
+  return { ...x.data, id: d.id, name: x.name, savedAt: x.savedAt,
+    printTotal: x.printTotal, laserTotal: x.laserTotal,
+    owner: x.owner, ownerEmail: x.ownerEmail, members: x.members, editors: x.editors };
+}
+// Contenuto del preventivo, senza i dati di proprietà e condivisione
+function toContent(q) {
+  const { id, name, savedAt, printTotal, laserTotal, owner, ownerEmail, members, editors, ...data } = q;
+  return { name: String(name || 'Senza nome').slice(0, 300), savedAt: Number(savedAt) || Date.now(),
+    printTotal: Number(printTotal) || 0, laserTotal: Number(laserTotal) || 0,
+    data: JSON.parse(JSON.stringify(data)) };
+}
+function toNewDoc(q) {
+  return { ...toContent(q), owner: currentUser.uid, ownerEmail: myEmail(), members: [], editors: [] };
+}
+// Lo stesso preventivo importato due volte ottiene lo stesso id: niente doppioni
+function ownId(oldId) {
+  const tail = String(oldId ?? '').split('_').pop().replace(/[^A-Za-z0-9-]/g, '');
+  return `${currentUser.uid}_${tail || Date.now()}`;
+}
+function requireOnline() {
+  if (navigator.onLine) return true;
+  showToast('⚠️ Sei offline: operazione non eseguita');
+  return false;
+}
+
+// ——— CONDIVISIONE ———
+function openShare(id) {
+  shareQuoteId = id;
+  document.getElementById('share_email').value = '';
+  document.getElementById('share_modal').classList.add('open');
+  renderShare();
+}
+function closeShare() {
+  shareQuoteId = null;
+  document.getElementById('share_modal').classList.remove('open');
+}
+function renderShare() {
+  const q = myQuotes.find(q => q.id === shareQuoteId);
+  if (!q) { closeShare(); return; }
+  document.getElementById('share_title').textContent = q.name;
+  document.getElementById('share_list').innerHTML = q.members.map((m, i) => `
+    <div class="share-row">
+      <span>${esc(m)}</span>
+      <select onchange="setShare(${i}, this.value)">
+        <option value="view">Può vedere</option>
+        <option value="edit" ${q.editors.includes(m) ? 'selected' : ''}>Può modificare</option>
+      </select>
+      <button class="qi-btn del" onclick="setShare(${i}, 'remove')" title="Rimuovi">✕</button>
+    </div>`).join('') || '<div class="info">Non condiviso con nessuno.</div>';
+}
+async function writeShare(members, editors) {
+  if (!requireOnline()) { renderShare(); return false; }
+  try { await fb.updateDoc(quoteRef(shareQuoteId), { members, editors }); return true; }
+  catch(e) { showToast('⚠️ Errore: ' + cloudError(e)); renderShare(); return false; }
+}
+async function addShare() {
+  const q = myQuotes.find(q => q.id === shareQuoteId);
+  const input = document.getElementById('share_email');
+  const email = input.value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Email non valida'); return; }
+  if (email === myEmail()) { showToast('Il preventivo è già tuo'); return; }
+  const editors = q.editors.filter(e => e !== email);
+  if (document.getElementById('share_perm').value === 'edit') editors.push(email);
+  if (await writeShare([...new Set([...q.members, email])], editors)) {
+    input.value = '';
+    showToast(`Condiviso con ${email} ✓`);
+  }
+}
+async function setShare(i, perm) {
+  const q = myQuotes.find(q => q.id === shareQuoteId);
+  const email = q.members[i];
+  const editors = q.editors.filter(e => e !== email);
+  if (perm === 'edit') editors.push(email);
+  const members = perm === 'remove' ? q.members.filter(m => m !== email) : q.members;
+  if (await writeShare(members, editors)) showToast('Condivisione aggiornata ✓');
+}
+async function leaveShared(id) {
+  const q = sharedQuotes.find(q => q.id === id);
+  if (!q || !confirm('Togliere questo preventivo dalla tua lista?')) return;
+  if (!requireOnline()) return;
+  try {
+    await fb.updateDoc(quoteRef(id), {
+      members: q.members.filter(m => m !== myEmail()), editors: q.editors.filter(m => m !== myEmail()) });
+    if (currentQuoteId === id) newQuote();
+    showToast('Rimosso dalla lista ✓');
+  } catch(e) { showToast('⚠️ Errore: ' + cloudError(e)); }
 }
 
 // ——— HISTORY / PREVENTIVI ———
-const STORAGE_KEY = 'toys_quotes_cache'; // local cache
 let currentQuoteId = null;
 
 const PRINT_IDS = [
@@ -2311,10 +2511,10 @@ const LASER_IDS = [
 ];
 const SPLIT_IDS = ['sp_print','sp_laser','sp_other'];
 
-function getQuotes() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
-}
-function setQuotesCache(qs) { localStorage.setItem(STORAGE_KEY, JSON.stringify(qs)); }
+function getQuotes() { return [...myQuotes, ...sharedQuotes]; }
+const isMine = q => q.owner === currentUser?.uid;
+const canEdit = q => isMine(q) || q.editors.includes(myEmail());
+const isSharedOpen = () => sharedQuotes.some(q => q.id === currentQuoteId);
 
 function collectCurrentState() {
   const fv = id => document.getElementById(id)?.value ?? '';
@@ -2382,79 +2582,60 @@ function applyState(state) {
 async function saveQuote() {
   const name = document.getElementById('quote_name')?.value?.trim();
   if (!name) { showToast('Inserisci un nome per il preventivo'); document.getElementById('quote_name').focus(); return; }
+  const existing = getQuotes().find(q => q.id === currentQuoteId);
+  if (existing && !canEdit(existing)) { showToast('Sola lettura: usa "Duplica" per crearne una copia tua'); return; }
+  if (!requireOnline()) return;
 
   const state = collectCurrentState();
-  const now = Date.now();
-  const pt = parseFloat((document.getElementById('r_quote_total')?.textContent||'').replace('€ ',''))||0;
-  const lt = parseFloat((document.getElementById('lr_quote_total')?.textContent||'').replace('€ ',''))||0;
-  state.printTotal = pt; state.laserTotal = lt; state.savedAt = now;
+  state.printTotal = parseFloat((document.getElementById('r_quote_total')?.textContent||'').replace('€ ',''))||0;
+  state.laserTotal = parseFloat((document.getElementById('lr_quote_total')?.textContent||'').replace('€ ',''))||0;
+  state.savedAt = Date.now();
+  // Tariffe usate per il calcolo: chi riceve il preventivo vede gli stessi importi
+  state.settings = readSettings();
 
-  let qs = getQuotes();
-  if (currentQuoteId) {
-    const idx = qs.findIndex(q => q.id === currentQuoteId);
-    if (idx >= 0) qs[idx] = { ...state, id: currentQuoteId };
-    else qs.unshift({ ...state, id: currentQuoteId });
-  } else {
-    currentQuoteId = now;
-    qs.unshift({ ...state, id: currentQuoteId });
-  }
-  setQuotesCache(qs);
-  renderSidebar();
-
-  setSyncStatus('Salvataggio…', 'var(--text-muted)');
+  const isNew = !existing;
+  const id = isNew ? ownId(state.savedAt) : currentQuoteId;
+  currentQuoteId = id;
+  setSyncStatus('Salvataggio…');
   try {
-    await jbWrite(qs);
-    setSyncStatus(`☁️ Sincronizzato ${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}`, 'var(--green)');
+    if (isNew) await fb.setDoc(quoteRef(id), toNewDoc(state));
+    else await fb.updateDoc(quoteRef(id), toContent(state));
+    renderSidebar();
     showToast('Salvato ✓');
   } catch(e) {
-    console.error('JSONBin write error:', e);
-    setSyncStatus('⚠️ Errore cloud: ' + e.message, 'var(--red)');
-    showToast('⚠️ Errore salvataggio: ' + e.message);
-  }
-}
-
-async function loadFromJb(manual = false) {
-  if (manual) setSyncStatus('Sincronizzazione…', 'var(--text-muted)');
-  try {
-    const content = await jbRead();
-    if (content && Array.isArray(content) && content.length) {
-      setQuotesCache(content);
-      renderSidebar();
-      setSyncStatus(`☁️ Sincronizzato ${new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}`, 'var(--green)');
-      if (manual) showToast(`${content.length} preventivi caricati ✓`);
-    } else {
-      setSyncStatus('Nessun preventivo su cloud', 'var(--text-muted)');
-      if (manual) showToast('Nessun preventivo trovato sul cloud');
-    }
-  } catch(e) {
-    setSyncStatus('⚠️ ' + e.message, 'var(--red)');
-    if (manual) showToast('Errore: ' + e.message);
+    if (isNew && currentQuoteId === id) currentQuoteId = null;
+    const msg = cloudError(e);
+    setSyncStatus('⚠️ Errore cloud: ' + msg, 'var(--red)');
+    showToast('⚠️ Errore salvataggio: ' + msg);
   }
 }
 
 function loadQuote(id) {
-  const qs = getQuotes();
-  const q = qs.find(q => q.id === id);
+  const q = getQuotes().find(q => q.id === id);
   if (!q) return;
   currentQuoteId = id;
+  loadSettings();
+  if (!isMine(q)) applySettings(q.settings);
   applyState(q);
   renderSidebar();
   closeSidebar();
-  showToast(`Caricato: ${q.name}`);
+  showToast(canEdit(q) ? `Caricato: ${q.name}` : `Caricato in sola lettura: ${q.name}`);
 }
 
 async function deleteQuote(id) {
   if (!confirm('Eliminare questo preventivo?')) return;
-  const qs = getQuotes().filter(q => q.id !== id);
-  setQuotesCache(qs);
-  if (currentQuoteId === id) currentQuoteId = null;
-  renderSidebar();
-  try { await jbWrite(qs); showToast('Eliminato ✓'); }
-  catch(e) { showToast('Eliminato in locale (errore cloud)'); }
+  if (!requireOnline()) return;
+  try {
+    await fb.deleteDoc(quoteRef(id));
+    if (currentQuoteId === id) currentQuoteId = null;
+    renderSidebar();
+    showToast('Eliminato ✓');
+  } catch(e) { showToast('⚠️ Errore eliminazione: ' + cloudError(e)); }
 }
 
 function newQuote() {
   currentQuoteId = null;
+  loadSettings();
   PRINT_IDS.forEach(id => {
     const el = document.getElementById(id); if (!el) return;
     if (id==='p_profit_pct') el.value=100;
@@ -2480,57 +2661,57 @@ function newQuote() {
   showToast('Nuovo preventivo');
 }
 
-function duplicateQuote(id) {
-  const qs = getQuotes();
-  const q = qs.find(q => q.id === id);
-  if (!q) return;
+async function duplicateQuote(id) {
+  const q = getQuotes().find(q => q.id === id);
+  if (!q || !requireOnline()) return;
   const now = Date.now();
-  const copy = { ...JSON.parse(JSON.stringify(q)), id: now, name: q.name+' (copia)', savedAt: now };
-  qs.unshift(copy);
-  setQuotesCache(qs);
-  renderSidebar();
-  showToast('Duplicato ✓');
+  try {
+    await fb.setDoc(quoteRef(ownId(now)), toNewDoc({ ...q, name: q.name + ' (copia)', savedAt: now }));
+    showToast('Duplicato ✓');
+  } catch(e) { showToast('⚠️ Errore: ' + cloudError(e)); }
 }
 
-function onQuoteNameInput() {
-  if (!currentQuoteId) return;
-  const qs = getQuotes();
-  const idx = qs.findIndex(q => q.id === currentQuoteId);
-  if (idx >= 0) {
-    qs[idx].name = document.getElementById('quote_name').value || 'Senza nome';
-    setQuotesCache(qs);
-    renderSidebar();
-  }
+function quoteItemHtml(q) {
+  const when = new Date(q.savedAt);
+  const d = when.toLocaleDateString('it-IT');
+  const t = when.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  const pt = q.printTotal > 0 ? `3D €${q.printTotal.toFixed(2)}` : '';
+  const lt = q.laserTotal > 0 ? `Laser €${q.laserTotal.toFixed(2)}` : '';
+  const totals = [pt,lt].filter(Boolean).join(' · ') || '—';
+  const mine = isMine(q);
+  const info = mine
+    ? (q.members.length ? `👥 Condiviso con ${q.members.length}` : '')
+    : `👤 ${esc(q.ownerEmail)} · ${canEdit(q) ? 'puoi modificare' : 'sola lettura'}`;
+  // Gli id sono limitati a [A-Za-z0-9_-] dalle regole; esc() resta come sicurezza
+  const id = esc(q.id);
+  return `
+    <div class="quote-item ${q.id === currentQuoteId ? 'active' : ''}" onclick="loadQuote('${id}')">
+      <div class="qi-name">${esc(q.name)}</div>
+      <div class="qi-meta">${d} ${t}</div>
+      ${info ? `<div class="qi-meta">${info}</div>` : ''}
+      <div class="qi-totals">${totals}</div>
+      <div class="qi-actions" onclick="event.stopPropagation()">
+        <button class="qi-btn" onclick="loadQuote('${id}')">📂 Carica</button>
+        <button class="qi-btn" onclick="duplicateQuote('${id}')">📋 Duplica</button>
+        ${mine
+          ? `<button class="qi-btn" onclick="openShare('${id}')">👥 Condividi</button>
+             <button class="qi-btn del" onclick="deleteQuote('${id}')">🗑 Elimina</button>`
+          : `<button class="qi-btn del" onclick="leaveShared('${id}')">✕ Rimuovi</button>`}
+      </div>
+    </div>`;
 }
 
 function renderSidebar() {
-  const qs = getQuotes();
-  const countEl = document.getElementById('history_count');
-  if (countEl) countEl.textContent = qs.length;
-  const list = document.getElementById('sidebar_list');
-  if (!qs.length) {
-    list.innerHTML = '<div class="sidebar-empty">Nessun preventivo salvato.<br>Compila e clicca "Salva".</div>';
-    return;
-  }
-  list.innerHTML = qs.map(q => {
-    const d = new Date(q.savedAt).toLocaleDateString('it-IT');
-    const t = new Date(q.savedAt).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
-    const pt = q.printTotal > 0 ? `3D €${q.printTotal.toFixed(2)}` : '';
-    const lt = q.laserTotal > 0 ? `Laser €${q.laserTotal.toFixed(2)}` : '';
-    const totals = [pt,lt].filter(Boolean).join(' · ') || '—';
-    const isActive = q.id === currentQuoteId;
-    return `
-    <div class="quote-item ${isActive?'active':''}" onclick="loadQuote(${q.id})">
-      <div class="qi-name">${q.name}</div>
-      <div class="qi-meta">${d} ${t}</div>
-      <div class="qi-totals">${totals}</div>
-      <div class="qi-actions" onclick="event.stopPropagation()">
-        <button class="qi-btn" onclick="loadQuote(${q.id})">📂 Carica</button>
-        <button class="qi-btn" onclick="duplicateQuote(${q.id})">📋 Duplica</button>
-        <button class="qi-btn del" onclick="deleteQuote(${q.id})">🗑 Elimina</button>
-      </div>
-    </div>`;
-  }).join('');
+  document.getElementById('history_count').textContent = myQuotes.length + sharedQuotes.length;
+  document.getElementById('migrate_btn').style.display = legacyQuotes().length ? '' : 'none';
+  document.getElementById('sidebar_list').innerHTML =
+    (myQuotes.length
+      ? myQuotes.map(quoteItemHtml).join('')
+      : '<div class="sidebar-empty">Nessun preventivo salvato.<br>Compila e clicca "Salva".</div>')
+    + (sharedQuotes.length
+      ? '<div class="sidebar-group">Condivisi con me</div>' + sharedQuotes.map(quoteItemHtml).join('')
+      : '');
+  if (shareQuoteId) renderShare();
 }
 
 function openSidebar() {
@@ -2543,52 +2724,93 @@ function closeSidebar() {
 }
 
 function exportJson() {
-  const qs = getQuotes();
-  if (!qs.length) { showToast('Nessun preventivo da esportare'); return; }
-  const blob = new Blob([JSON.stringify(qs, null, 2)], { type: 'application/json' });
+  if (!myQuotes.length) { showToast('Nessun preventivo da esportare'); return; }
+  const blob = new Blob([JSON.stringify(myQuotes, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `preventivi_${new Date().toLocaleDateString('it-IT').replace(/\//g,'-')}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
-  showToast(`Esportati ${qs.length} preventivi ✓`);
+  showToast(`Esportati ${myQuotes.length} preventivi ✓`);
+}
+
+// Aggiunge i preventivi al mio account. Quelli già presenti si aggiornano solo
+// se la copia importata è più recente; le condivisioni non cambiano mai.
+async function importQuotes(data) {
+  const known = await fb.getDocsFromServer(
+    fb.query(fb.collection(fb.db, 'quotes'), fb.where('owner', '==', currentUser.uid)));
+  const savedAt = new Map(known.docs.map(d => [d.id, d.data().savedAt]));
+  const todo = new Map();
+  data.forEach(q => {
+    if (!q || typeof q !== 'object') return;
+    const id = ownId(q.id ?? q.savedAt);
+    const latest = todo.get(id)?.savedAt ?? savedAt.get(id);
+    if (latest === undefined || (Number(q.savedAt) || 0) > latest) todo.set(id, q);
+  });
+  const entries = [...todo];
+  for (let i = 0; i < entries.length; i += 200) {
+    const batch = fb.writeBatch(fb.db);
+    entries.slice(i, i + 200).forEach(([id, q]) => {
+      if (savedAt.has(id)) batch.update(quoteRef(id), toContent(q));
+      else batch.set(quoteRef(id), toNewDoc(q));
+    });
+    await batch.commit();
+  }
+  return entries.length;
 }
 
 async function importJson(event) {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
-    const text = await file.text();
-    const data = JSON.parse(text);
+    const data = JSON.parse(await file.text());
     if (!Array.isArray(data)) throw new Error('Formato non valido');
-    if (!confirm(`Importare ${data.length} preventivi? Quelli esistenti verranno mantenuti.`)) return;
-    const existing = getQuotes();
-    // Merge: imported ones take precedence by id
-    const merged = [...data];
-    existing.forEach(q => { if (!merged.find(m => m.id === q.id)) merged.push(q); });
-    merged.sort((a,b) => b.savedAt - a.savedAt);
-    setQuotesCache(merged);
-    renderSidebar();
-    // Push to cloud
-    try { await jbWrite(merged); showToast(`Importati ${data.length} preventivi e sincronizzati ✓`); }
-    catch(e) { showToast(`Importati ${data.length} preventivi (solo locale)`); }
+    if (!confirm(`Importare ${data.length} preventivi in ${currentUser.email}? Quelli esistenti verranno mantenuti.`)) return;
+    if (!requireOnline()) return;
+    const n = await importQuotes(data);
+    showToast(`Importati ${n} preventivi${n < data.length ? `, ${data.length - n} già presenti` : ''} ✓`);
   } catch(e) {
-    showToast('Errore importazione: ' + e.message);
+    showToast('⚠️ Errore importazione: ' + cloudError(e));
+  } finally {
+    event.target.value = '';
   }
-  event.target.value = '';
+}
+
+// ——— RECUPERO DATI DELLA VERSIONE PRECEDENTE ———
+// La vecchia app teneva una copia dei preventivi nel browser: non viene mai cancellata.
+const LEGACY_KEY = 'toys_quotes_cache';
+function legacyQuotes() {
+  if (!currentUser || localStorage.getItem('toys_migrated_' + currentUser.uid)) return [];
+  try {
+    const qs = JSON.parse(localStorage.getItem(LEGACY_KEY) || '[]');
+    return Array.isArray(qs) ? qs : [];
+  } catch { return []; }
+}
+async function migrateLegacy() {
+  const qs = legacyQuotes();
+  if (!confirm(`Copiare ${qs.length} preventivi trovati in questo browser nell'account ${currentUser.email}?`)) return;
+  if (!requireOnline()) return;
+  try {
+    await importQuotes(qs);
+    localStorage.setItem('toys_migrated_' + currentUser.uid, '1');
+    renderSidebar();
+    showToast(`Recuperati ${qs.length} preventivi ✓`);
+  } catch(e) { showToast('⚠️ Errore recupero: ' + cloudError(e)); }
 }
 
 // ——— INIT ———
 loadSettings();
-loadJbConfigToForm();
 calcPrint();
 calcLaser();
 renderSidebar();
-loadFromJb();
+initCloud();
 
 // Close modal clicking outside
 document.getElementById('settings_modal').addEventListener('click', function(e) {
   if (e.target === this) closeSettings();
+});
+document.getElementById('share_modal').addEventListener('click', function(e) {
+  if (e.target === this) closeShare();
 });
 document.getElementById('detail_modal').addEventListener('click', function(e) {
   if (e.target === this) closeDetail();
